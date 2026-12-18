@@ -115,6 +115,18 @@ article blockquote {
 .option.incorrect .mark { color: var(--bad-text); }
 .options .option.correct { border-color: var(--good); background: var(--good-bg); box-shadow: inset 3px 0 0 var(--good); }
 .options .option.incorrect { border-color: var(--bad); background: var(--bad-bg); box-shadow: inset 3px 0 0 var(--bad); }
+.option.dont-know .option-text { color: var(--muted); font-style: italic; }
+.confidence-hint { font-size: 13px; color: var(--muted); margin-top: -4px; }
+.confidence { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px; }
+.confidence[hidden] { display: none; }
+.confidence-label { font-size: 12px; color: var(--muted); }
+.confidence .segmented { margin: 0; flex: 1; min-width: 260px; }
+.confidence .segmented label { text-transform: none; }
+.feedback p { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+.feedback .why { background: var(--bad-bg); color: var(--body); }
+.feedback .calibration { background: var(--bg); color: var(--body); border: 1px dashed var(--border-strong); }
+.quiz-result p { margin: 0; }
+.quiz-result p + p { margin-top: 6px; }
 .explanation { margin-top: 10px; padding: 8px 12px; border-radius: 6px; background: var(--bg); font-size: 13px; color: var(--muted); display: none; }
 .explanation.show { display: block; }
 .quiz-result { margin-top: 20px; padding: 16px 20px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); }

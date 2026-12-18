@@ -5,7 +5,7 @@
     python3 scripts/quiz-coverage.py score <slug> <answers.json> [--partial]   # score a reviewer's blind answers
 
 Workflow (see "Quiz coverage" and Build order in the course-builder skill):
-  1. `strip` writes <outdir>/<lesson-id>/questions[.<level>].json holding only n, stem and options.
+  1. `strip` writes <outdir>/<lesson-id>/questions[.<level>].json holding only n, stem and option text (no answer key, no per-option why notes).
   2. A reviewer who sees ONLY a stripped file and the matching lesson text answers every question and
      writes answers.json shaped {"<lesson-id>" or "<lesson-id>.<level>": [{n, choice, support,
      needs_outside, confidence, note}, ...]}. `support` is an exact quote from the lesson, or the
@@ -59,7 +59,7 @@ def strip(slug, outdir):
         out = os.path.join(outdir, lid)
         os.makedirs(out, exist_ok=True)
         name = f"questions.{level}.json" if level else "questions.json"
-        json.dump({"questions": [{"n": i + 1, "stem": q["stem"], "options": q["options"]} for i, q in enumerate(qs)]},
+        json.dump({"questions": [{"n": i + 1, "stem": q["stem"], "options": [o if isinstance(o, str) else o["text"] for o in q["options"]]} for i, q in enumerate(qs)]},
                   open(os.path.join(out, name), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
         n += 1
     print(f"wrote {n} stripped quizzes under {outdir}")

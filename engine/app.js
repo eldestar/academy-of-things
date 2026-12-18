@@ -203,8 +203,97 @@ function renderSidebar(manifest, activeId, progress) {
   document.getElementById('progress-label').textContent = `${done} of ${written.length} complete`;
 }
 
-function renderQuiz(container, quiz, onPass) {
+// ─── Option order ────────────────────────────────────────────────────────────
+// Authors (and generators) tend to put the right answer in the same slot, and
+// readers learn the slot instead of the material. Options are shown in a
+// seeded order: stable for one attempt, reshuffled on "Try again".
+
+function hashString(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// mulberry32: a small, well-known 32-bit PRNG. Plenty for shuffling four options.
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function optionOrder(count, seedText, shuffle) {
+  const order = [...Array(count).keys()];
+  if (!shuffle) return order;
+  const rnd = seededRandom(hashString(seedText));
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+// An option is a plain string, or { "text": ..., "why": ... } where `why` says
+// what wrong idea leads someone to pick it (shown only to readers who did).
+function optionText(o) {
+  return typeof o === 'string' ? o : (o && o.text) || '';
+}
+function optionWhy(o) {
+  return o && typeof o === 'object' && o.why ? String(o.why) : '';
+}
+
+// ─── Confidence ──────────────────────────────────────────────────────────────
+// Optional, per answer. A confident wrong answer usually means a misunderstanding;
+// a correct guess means the idea has not landed yet. Both are worth saying.
+
+const CONFIDENCE = [
+  ['Guessing', 25],
+  ['Unsure', 50],
+  ['Fairly sure', 75],
+  ['Certain', 100],
+];
+const SURE = 75; // at or above this, a wrong answer counts as a confident miss
+const DONT_KNOW = 'dont-know';
+
+function attemptsKey(courseSlug) {
+  return `academy-of-things:${courseSlug}:attempts`;
+}
+
+// Keeps the last few checked attempts per lesson: what was picked, whether it
+// was right, and how sure the reader said they were. Nothing reads it yet
+// beyond this page; it is there so a review mode can build on it.
+const ATTEMPTS_KEPT = 10;
+function recordAttempt(courseSlug, lessonId, attempt) {
+  if (!courseSlug || !lessonId) return;
+  let all = {};
+  try {
+    all = JSON.parse(storageGet(attemptsKey(courseSlug))) || {};
+  } catch (e) {
+    all = {};
+  }
+  const list = Array.isArray(all[lessonId]) ? all[lessonId] : [];
+  list.push(attempt);
+  all[lessonId] = list.slice(-ATTEMPTS_KEPT);
+  storageSet(attemptsKey(courseSlug), JSON.stringify(all));
+}
+
+// ctx: { slug, lessonId, level, attempt, onPass }
+function renderQuiz(container, quiz, ctx) {
   if (!quiz || !quiz.questions || !quiz.questions.length) return;
+  container.appendChild(buildQuiz(quiz, { attempt: 0, ...ctx }));
+}
+
+function buildQuiz(quiz, ctx) {
+  const shuffleQuiz = quiz.shuffle !== false;
+  const offerDontKnow = quiz.dont_know !== false;
+  const askConfidence = quiz.confidence !== false;
 
   const wrap = document.createElement('div');
   wrap.className = 'quiz';
@@ -214,8 +303,15 @@ function renderQuiz(container, quiz, onPass) {
   note.className = 'passing-note';
   note.textContent = quiz.passing_note || 'Answer every question, then check your results.';
   wrap.append(heading, note);
+  if (askConfidence) {
+    const hint = document.createElement('p');
+    hint.className = 'confidence-hint';
+    hint.textContent = 'Saying how sure you are is optional. It lets the results point out lucky guesses and confident misses.';
+    wrap.appendChild(hint);
+  }
 
-  const answers = {};
+  const answers = {}; // qi -> original option index, or DONT_KNOW
+  const sureness = {}; // qi -> confidence number
   const groupName = 'q' + Math.random().toString(36).slice(2, 8);
   const qDivs = [];
 
@@ -230,27 +326,56 @@ function renderQuiz(container, quiz, onPass) {
     stem.textContent = `${qi + 1}. ${q.stem}`;
     qDiv.appendChild(stem);
 
+    const options = Array.isArray(q.options) ? q.options : [];
+    const shuffle = shuffleQuiz && q.shuffle !== false;
+    const order = optionOrder(options.length, `${ctx.slug}|${ctx.lessonId}|${ctx.level || ''}|${qi}|${ctx.attempt}`, shuffle);
+
     const optsDiv = document.createElement('div');
     optsDiv.className = 'options';
-    q.options.forEach((opt, oi) => {
+    const confDiv = document.createElement('div');
+
+    function addOption(value, text, extraClass) {
       const label = document.createElement('label');
-      label.className = 'option';
+      label.className = 'option' + (extraClass ? ' ' + extraClass : '');
+      label.dataset.value = String(value);
       const input = document.createElement('input');
       input.type = 'radio';
       input.name = `${groupName}-${qi}`;
       input.addEventListener('change', () => {
-        answers[qi] = oi;
+        answers[qi] = value;
         qDiv.classList.remove('unanswered');
+        if (askConfidence) confDiv.hidden = value === DONT_KNOW;
       });
-      const text = document.createElement('span');
-      text.className = 'option-text';
-      text.textContent = opt;
+      const span = document.createElement('span');
+      span.className = 'option-text';
+      span.textContent = text;
       const mark = document.createElement('span');
       mark.className = 'mark';
-      label.append(input, text, mark);
+      label.append(input, span, mark);
       optsDiv.appendChild(label);
-    });
+    }
+    order.forEach((oi) => addOption(oi, optionText(options[oi])));
+    if (offerDontKnow) addOption(DONT_KNOW, "I don't know", 'dont-know');
     qDiv.appendChild(optsDiv);
+
+    if (askConfidence) {
+      confDiv.className = 'confidence';
+      confDiv.hidden = true;
+      const lab = document.createElement('span');
+      lab.className = 'confidence-label';
+      lab.id = `${groupName}-conf-${qi}`;
+      lab.textContent = 'How sure are you?';
+      const seg = document.createElement('div');
+      segmented(seg, `${groupName}-conf-${qi}`, `How sure are you about question ${qi + 1}?`, CONFIDENCE.map(([t]) => t), null, (t) => {
+        sureness[qi] = CONFIDENCE.find(([label]) => label === t)[1];
+      });
+      confDiv.append(lab, seg);
+      qDiv.appendChild(confDiv);
+    }
+
+    const feedback = document.createElement('div');
+    feedback.className = 'feedback';
+    qDiv.appendChild(feedback);
 
     const expl = document.createElement('div');
     expl.className = 'explanation';
@@ -276,8 +401,11 @@ function renderQuiz(container, quiz, onPass) {
   resultDiv.setAttribute('role', 'status');
   wrap.appendChild(resultDiv);
 
-  function setLocked(locked) {
-    wrap.querySelectorAll('input').forEach((i) => { i.disabled = locked; });
+  function addFeedback(qDiv, className, text) {
+    const p = document.createElement('p');
+    p.className = className;
+    p.textContent = text;
+    qDiv.querySelector('.feedback').appendChild(p);
   }
 
   checkBtn.addEventListener('click', () => {
@@ -287,29 +415,50 @@ function renderQuiz(container, quiz, onPass) {
       resultDiv.innerHTML = '';
       const warn = document.createElement('div');
       warn.className = 'quiz-result fail';
-      warn.textContent = `Answer every question first — ${missing.length} still blank.`;
+      warn.textContent = `Answer every question first, or pick "I don't know". ${missing.length} still blank.`;
+      if (!offerDontKnow) warn.textContent = `Answer every question first: ${missing.length} still blank.`;
       resultDiv.appendChild(warn);
       qDivs[missing[0]].scrollIntoView({ block: 'center' });
       return;
     }
 
     let correct = 0;
+    let confidentMisses = 0;
+    let luckyGuesses = 0;
+    const record = [];
     quiz.questions.forEach((q, qi) => {
-      const opts = qDivs[qi].querySelectorAll('.option');
-      opts.forEach((o, oi) => {
+      const qDiv = qDivs[qi];
+      const picked = answers[qi];
+      const conf = picked === DONT_KNOW ? null : sureness[qi] ?? null;
+      const right = picked === q.correct_index;
+      qDiv.querySelectorAll('.option').forEach((o) => {
         o.classList.remove('correct', 'incorrect');
         const mark = o.querySelector('.mark');
         mark.textContent = '';
-        if (oi === q.correct_index) {
+        const value = o.dataset.value === DONT_KNOW ? DONT_KNOW : Number(o.dataset.value);
+        if (value === q.correct_index) {
           o.classList.add('correct');
           mark.textContent = '✓ correct';
-        } else if (answers[qi] === oi) {
+        } else if (value === picked) {
           o.classList.add('incorrect');
-          mark.textContent = '✗ your answer';
+          mark.textContent = value === DONT_KNOW ? 'your answer' : '✗ your answer';
         }
       });
-      qDivs[qi].querySelector('.explanation').classList.add('show');
-      if (answers[qi] === q.correct_index) correct++;
+      qDiv.querySelector('.feedback').innerHTML = '';
+      if (!right && picked !== DONT_KNOW) {
+        const why = optionWhy(q.options[picked]);
+        if (why) addFeedback(qDiv, 'why', `About your answer: ${why}`);
+      }
+      if (!right && picked !== DONT_KNOW && conf !== null && conf >= SURE) {
+        confidentMisses++;
+        addFeedback(qDiv, 'calibration', 'You were sure of this one, so it is more likely a misunderstanding than a slip. Reread the part of the lesson it covers.');
+      } else if (right && conf !== null && conf <= CONFIDENCE[0][1]) {
+        luckyGuesses++;
+        addFeedback(qDiv, 'calibration', 'Right, but you were guessing. Treat it as not learned yet.');
+      }
+      qDiv.querySelector('.explanation').classList.add('show');
+      if (right) correct++;
+      record.push({ q: qi, picked: picked === DONT_KNOW ? null : picked, correct: right, confidence: conf });
     });
 
     const total = quiz.questions.length;
@@ -317,41 +466,56 @@ function renderQuiz(container, quiz, onPass) {
     const passThreshold = quiz.pass_threshold_pct || 80;
     const passed = pct >= passThreshold;
 
+    recordAttempt(ctx.slug, ctx.lessonId, {
+      at: new Date().toISOString(),
+      level: ctx.level || null,
+      correct,
+      total,
+      passed,
+      answers: record,
+    });
+
     resultDiv.innerHTML = '';
     const result = document.createElement('div');
     result.className = 'quiz-result ' + (passed ? 'pass' : 'fail');
-    result.textContent = passed
-      ? `Passed: ${correct}/${total} correct (${pct}%). Lesson marked complete.`
-      : `${correct}/${total} correct (${pct}%) — below the ${passThreshold}% bar. Read the explanations, then try again.`;
+    const lines = [
+      passed
+        ? `Passed: ${correct}/${total} correct (${pct}%). Lesson marked complete.`
+        : `${correct}/${total} correct (${pct}%), below the ${passThreshold}% bar. Read the explanations, then try again.`,
+    ];
+    if (confidentMisses) {
+      lines.push(`${confidentMisses} confident ${confidentMisses === 1 ? 'miss' : 'misses'}: you were sure and wrong, which usually points to a misunderstanding. Start with ${confidentMisses === 1 ? 'that one' : 'those'}.`);
+    }
+    if (luckyGuesses) {
+      lines.push(`${luckyGuesses} lucky ${luckyGuesses === 1 ? 'guess' : 'guesses'}: right, but you said you were guessing.`);
+    }
+    lines.forEach((text) => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      result.appendChild(p);
+    });
     resultDiv.appendChild(result);
 
-    setLocked(true);
+    wrap.querySelectorAll('input').forEach((i) => { i.disabled = true; });
     checkBtn.hidden = true;
     if (passed) {
-      if (onPass) onPass();
+      if (ctx.onPass) ctx.onPass();
     } else {
       retryBtn.hidden = false;
       retryBtn.focus();
     }
   });
 
+  // A retry gets a fresh attempt with a new option order, so the reader has to
+  // find the answer again rather than remember where it was.
   retryBtn.addEventListener('click', () => {
-    Object.keys(answers).forEach((k) => delete answers[k]);
-    wrap.querySelectorAll('input').forEach((i) => { i.checked = false; });
-    wrap.querySelectorAll('.option').forEach((o) => {
-      o.classList.remove('correct', 'incorrect');
-      o.querySelector('.mark').textContent = '';
-    });
-    wrap.querySelectorAll('.explanation').forEach((e) => e.classList.remove('show'));
-    resultDiv.innerHTML = '';
-    setLocked(false);
-    retryBtn.hidden = true;
-    checkBtn.hidden = false;
-    wrap.querySelector('input').focus({ preventScroll: true }); // the focused retry button just got hidden
-    qDivs[0].scrollIntoView({ block: 'start' });
+    const next = buildQuiz(quiz, { ...ctx, attempt: ctx.attempt + 1 });
+    wrap.replaceWith(next);
+    next.querySelector('.option input').focus({ preventScroll: true });
+    next.querySelector('.question').scrollIntoView({ block: 'start' });
   });
 
-  container.appendChild(wrap);
+  return wrap;
 }
 
 function showProblem(el, message) {
@@ -430,9 +594,14 @@ async function renderLesson(manifest, lessonId) {
   if (token !== renderToken) return;
 
   if (quiz && quiz.questions && quiz.questions.length) {
-    renderQuiz(quizContainer, quiz, () => {
-      markComplete(manifest.slug, lesson.id);
-      renderSidebar(manifest, lesson.id, loadProgress(manifest.slug));
+    renderQuiz(quizContainer, quiz, {
+      slug: manifest.slug,
+      lessonId: lesson.id,
+      level: lvl,
+      onPass: () => {
+        markComplete(manifest.slug, lesson.id);
+        renderSidebar(manifest, lesson.id, loadProgress(manifest.slug));
+      },
     });
   } else {
     // reading-only lesson: opening it counts as completing it (see FORMAT.md)

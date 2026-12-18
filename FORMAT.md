@@ -85,7 +85,12 @@ message and the lesson is not marked complete.
   "questions": [
     {
       "stem": "In SAML terminology, what is Okta's role?",
-      "options": ["Service Provider", "Identity Provider", "Principal", "ACS"],
+      "options": [
+        { "text": "Service Provider", "why": "That is the app the user signs in to. Okta vouches for the user to it." },
+        "Identity Provider",
+        "Principal",
+        "ACS"
+      ],
       "correct_index": 1,
       "explanation": "Okta authenticates the user and issues the signed assertion."
     }
@@ -98,13 +103,34 @@ message and the lesson is not marked complete.
 | `pass_threshold_pct` | no | Defaults to 80. |
 | `passing_note` | no | Shown above the questions. Spell out the arithmetic ("4 of 5 correct to pass") so the bar is obvious. |
 | `questions[].stem` | yes | The question. |
-| `questions[].options` | yes | Plain strings. Three or four is the useful range. |
-| `questions[].correct_index` | yes | **Zero-based.** The most common authoring bug is off-by-one here. |
+| `questions[].options` | yes | Three or four is the useful range. Each option is a plain string, or `{ "text": ..., "why": ... }` when you want to say why that wrong answer is wrong. |
+| `questions[].options[].why` | no | Shown only to a reader who picked that option and got it wrong, as "About your answer: …". Name the mistaken idea that leads to the pick. Leave it off the correct option. |
+| `questions[].correct_index` | yes | **Zero-based**, counted in the order the options appear in the file, not the shuffled order on screen. The most common authoring bug is off-by-one here. |
+| `questions[].shuffle` | no | `false` keeps this question's options in file order. Use it when the order carries meaning ("0, 1, 2, 3", "all of the above"). |
+| `shuffle` | no | `false` on the quiz keeps every question in file order. |
+| `dont_know` | no | `false` on the quiz hides the "I don't know" choice. |
+| `confidence` | no | `false` on the quiz hides the "How sure are you?" pick. |
 | `questions[].explanation` | yes in practice | Revealed after checking answers, for right and wrong alike. This is where the teaching actually happens — write it even when the answer looks obvious. |
 
 Passing a quiz marks the lesson complete. A lesson with no quiz is marked
 complete as soon as it is opened. The reader must answer every question
 before checking; after checking, a failed attempt can be retried.
+
+What the reader sees, beyond the questions you wrote:
+
+- **Shuffled options.** Each question's options are shuffled with a seed made
+  from the course, lesson, level, question number and attempt number. The
+  order is the same every time the page loads, so a reader who reloads sees
+  the same quiz, and changes on each retry, so the right answer is not
+  learned by its position.
+- **"I don't know".** Added as the last choice of every question. It counts as
+  a wrong answer and shows the explanation, so guessing is never the only way
+  through.
+- **"How sure are you?".** After picking an answer the reader can say how sure
+  they are (guessing, unsure, fairly sure, certain). It is optional and does
+  not change the score. After checking, a wrong answer they were fairly sure or
+  certain of is called out, and so is a right answer they were only guessing,
+  because those are the two the reader most needs to revisit.
 
 ## Levels
 
@@ -163,6 +189,7 @@ same course on the same machine share the same state.
 | --- | --- |
 | `academy-of-things:<slug>:progress` | Completed lessons for one course. |
 | `academy-of-things:<slug>:level` | The selected level for one course. `?level=<level>` seeds it once and is then removed from the URL; values the manifest does not declare are ignored. A stored value the manifest no longer declares falls back to the first level. |
+| `academy-of-things:<slug>:attempts` | The last 10 quiz attempts per lesson: when, which level, the score, and for each question the option picked (file index, or none for "I don't know"), whether it was right, and the confidence given. Kept for the reader's own review; nothing reads it yet. |
 | `academy-of-things:theme` | `light` or `dark`. Absent means follow the system. One key for every course. |
 
 ## Constraints worth knowing

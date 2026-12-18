@@ -19,6 +19,15 @@ If the request comes with source material to convert (a transcript, a doc, notes
 
 1. **Ask who the reader is and what level they are at**, unless it is already clear. A course for someone who has run the technology for five years is a different course from an introduction, and guessing wrong wastes the whole thing. Also confirm scope and rough lesson count — 4 to 8 is the useful range; more than that should be two courses.
 
+   **When the reader is the person asking, probe before you plan.** People are poor judges of their own level, and "I know a bit about SAML" covers everyone from a first-week admin to someone who has debugged assertions by hand. Before planning, ask 3 to 5 short diagnostic questions in the chat, one or two at a time:
+
+   - Pick questions where different mental models give different answers, not definitions. "A user's SAML login fails with an expired assertion seconds after they clicked; what do you check first?" separates someone who knows the validity window from someone who doesn't. "What's a SAML assertion?" separates nobody.
+   - Start near the high end of what they claimed. If they answer well, go one step harder; if they miss, step down. You are looking for the floor (what they reliably hold) and the ceiling (where it gets shaky), and two or three answers usually bracket both.
+   - Ask them to answer in their own words, and say "I don't know" is a fine answer. Don't grade or teach in the probe; note what each answer showed.
+   - Then use the result: choose the level (or whether levels are needed), skip or shorten lessons on what they already hold, and aim the first full lesson just above the floor. Say in one line what you concluded ("you're solid on the flow, shaky on signing and clock skew, so I'll start there") so they can correct it.
+
+   Skip the probe when the course is for other people (a team, new hires), when they've told you to skip it, or when the subject is new to them. For other readers, ask who they are and what level instead.
+
    Also decide whether the course needs levels. Add them only when the audience genuinely spans levels and you can write the lessons at more than one depth. A single-level course is simpler and often better. If levels are wanted, scaffold with `--levels` and write `lesson.md` as the standard text (the intermediate one when using the default levels).
 2. **Research the subject properly** before writing lesson content. Use web search and fetch for anything factual, current, or technical. Never write a lesson from stale knowledge on a fast-moving topic — tool versions, current best practices, provider names, pricing.
 3. **Reconcile what you fetched.** When two pages disagree (a limit quoted two ways, a default that differs by page), do not pick one silently. State both in the lesson, or say the figure should be confirmed in the reader's own environment. Record the date the facts were checked in the first lesson, because limits and tier numbers rot.
@@ -149,11 +158,13 @@ A quiz tests what the lesson taught. For every question, before you call a lesso
 ```
 
 - 4 to 6 questions per lesson.
-- **Vary where the right answer sits.** Drafts drift towards one position (usually index 1), and readers learn to guess by position. Spread `correct_index` across all positions within a quiz, and re-read each question after reordering, since distractors that referred to each other by position or order stop making sense.
+- **Vary where the right answer sits.** The engine shuffles options on screen, freshly on each retry, so on-screen position no longer gives the answer away. Still spread `correct_index` across positions, because questions with `"shuffle": false` show file order, and drafts drift towards index 1. Never write an option that refers to another by position ("both A and C"); set `"shuffle": false` on a question whose options must stay in order (a numeric scale, "none of these").
 - **Do not let length give the answer away.** Drafts make the right option the longest, because it carries the qualification and the distractors are quick to write. Across a quiz the correct option should be the single longest in at most about one question in four, and not systematically the shortest either. Write distractors as specific and as long as the right answer, and trim bloated right answers. Check it by counting, not by feel.
 - **`correct_index` is zero-based.** This is the single most common authoring bug, and it is invisible until someone is marked wrong for the right answer. Verify every value.
 - Favour scenario questions ("a user reports X, what is the likely cause") over definition recall. If a question can be answered by string-matching the lesson text, rewrite it.
 - Distractors must be plausible to someone who half-understands the material. No joke options — each implausible distractor is one the reader eliminates for free.
+- **Build each distractor from a named misconception.** Before writing a wrong option, write down the wrong idea behind it ("thinks the SP signs the assertion", "counts from one"), then write the answer someone holding that idea would give. Put the idea in a `why` on that option: `{ "text": "...", "why": "..." }`. The reader who picks it sees the note, so the quiz corrects the actual mistake. A wrong option with no misconception behind it is filler; replace it. No `why` on the correct option, and don't repeat the explanation in a `why`.
+- The engine adds an "I don't know" choice (scored wrong) and an optional "How sure are you?" pick to every question. Write explanations that teach a reader who admitted they didn't know. Turn either off for a whole quiz with `"dont_know": false` or `"confidence": false` only when there's a reason.
 - Every question needs a real `explanation` giving the mechanism. Explanations render for right and wrong answers alike and are the highest-attention moment in the course. Never write "Correct!".
 - An invalid `quiz.json` renders no quiz and shows an error naming the file; a valid file with no `questions` renders nothing at all. Validate the JSON and every `correct_index` before calling a lesson done.
 

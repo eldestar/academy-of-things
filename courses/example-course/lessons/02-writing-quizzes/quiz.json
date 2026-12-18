@@ -4,16 +4,37 @@
   "questions": [
     {
       "stem": "Given options [\"Service Provider\", \"Identity Provider\", \"Principal\"] and the correct answer \"Identity Provider\", what is correct_index?",
-      "options": ["0", "1", "2", "3"],
+      "options": [
+        {
+          "text": "0",
+          "why": "Index 0 is the first option, \"Service Provider\"."
+        },
+        "1",
+        {
+          "text": "2",
+          "why": "That counts from one. Counting from zero, the second option is 1."
+        },
+        {
+          "text": "3",
+          "why": "There are only three options, so the highest index is 2."
+        }
+      ],
       "correct_index": 1,
-      "explanation": "Zero-based: \"Service Provider\" is 0, \"Identity Provider\" is 1. Getting this wrong marks readers incorrect for the right answer, and nothing in the format will warn you — it is worth re-reading every quiz.json once before shipping it."
+      "explanation": "Zero-based: \"Service Provider\" is 0, \"Identity Provider\" is 1. Getting this wrong marks readers incorrect for the right answer, and nothing in the format will warn you — it is worth re-reading every quiz.json once before shipping it.",
+      "shuffle": false
     },
     {
       "stem": "Which explanation is doing its job?",
       "options": [
-        "\"Correct — Okta is the Identity Provider.\"",
+        {
+          "text": "\"Correct — Okta is the Identity Provider.\"",
+          "why": "It names the answer but not the reason, so a reader who got the question wrong learns nothing from it."
+        },
         "\"Okta authenticates the user and issues the signed assertion vouching for their identity — that's the Identity Provider role.\"",
-        "\"See the lesson above for details.\"",
+        {
+          "text": "\"See the lesson above for details.\"",
+          "why": "The reader has just come from the lesson. Sending them back wastes the moment they are paying most attention."
+        },
         "\"This is a common exam question.\""
       ],
       "correct_index": 1,
@@ -33,7 +54,10 @@
     {
       "stem": "You include a joke option (\"A pizza\") among the distractors. What is the actual cost?",
       "options": [
-        "None — it lightens the tone",
+        {
+          "text": "None — it lightens the tone",
+          "why": "The tone is not the problem. Every reader rules the joke out at once, so the question is easier than it looks."
+        },
         "It makes the question effectively three options instead of four, weakening what the quiz measures",
         "The engine will fail to score the question",
         "It breaks the pass_threshold_pct calculation"

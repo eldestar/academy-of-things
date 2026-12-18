@@ -43,6 +43,23 @@ intermittent expired-assertion errors — what's the classic root cause?" tests
 whether they understood it. Write distractors that a half-informed person
 would actually pick.
 
+**Build each wrong option from a specific wrong idea.** Before writing a
+distractor, name the misconception behind it: "thinks the IdP and the SP are
+the same box", "assumes clock skew only matters on the IdP". The distractor is
+the answer that person would give. Then say so in a `why` on that option
+(`{ "text": ..., "why": ... }`): the reader who picked it sees the note under
+their answer, so the quiz corrects the actual mistake instead of only
+revealing the right letter. A distractor you can't attach a misconception to
+is filler; replace it. Leave `why` off the correct option, and don't repeat
+the explanation in it.
+
+**Don't rely on option order.** Options are shuffled on screen, differently
+on each retry, so "the answer is always B" can't happen and "all of the
+above" breaks. If a question's options must stay in order (a numeric scale,
+"none of these"), set `"shuffle": false` on that question. Every question
+also gets an "I don't know" choice and an optional "How sure are you?" pick,
+so write explanations that teach a reader who admitted they didn't know.
+
 **The lesson must contain what the quiz asks.** Every number, name, default,
 limit and distinction a question turns on has to be stated in the lesson body,
 not only in the explanation the reader sees after answering. If a reader could
